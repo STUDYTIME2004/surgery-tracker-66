@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Completion Tracker</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen py-6 px-3 sm:py-10 sm:px-6">
+  <!-- Main Rounded Container -->
+  <main class="max-w-3xl mx-auto bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+    <!-- Sticky Overall Progress Header -->
+    <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-5 py-5 sm:px-8 sm:py-6">
+      <div class="flex items-start justify-between gap-4 mb-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Overall Progress
+          </h1>
+          <p id="progress-counter" class="text-sm sm:text-base font-medium text-slate-600 mt-0.5">
+            0 / 66 lectures completed
+          </p>
+        </div>
+        <div
+          id="progress-percentage"
+          class="text-2xl sm:text-3xl font-bold text-green-600 tabular-nums shrink-0"
+          aria-live="polite"
+        >
+          0%
+        </div>
+      </div>
+
+      <!-- Dynamic Green Horizontal Progress Bar -->
+      <div
+        class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        id="progress-bar-container"
+      >
+        <div
+          id="progress-bar-fill"
+          class="h-full bg-green-600 rounded-full transition-all duration-300 ease-out"
+          style="width: 0%"
+        ></div>
+      </div>
+    </header>
+
+    <!-- Specialties List Container -->
+    <div id="specialties-container" class="px-5 py-2 sm:px-8 divide-y divide-slate-200">
+      <!-- Rendered dynamically by JavaScript -->
+    </div>
+
+    <!-- Footer with Reset Progress Button -->
+    <footer class="border-t border-slate-200 bg-slate-50/70 px-5 py-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <p class="text-xs text-slate-500 text-center sm:text-left">
+        Progress is saved automatically on this device. Supplementary items do not affect the 66-lecture total.
+      </p>
+      <button
+        id="reset-btn"
+        type="button"
+        class="w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50 active:bg-red-100 transition-colors cursor-pointer shrink-0"
+      >
+        Reset Progress
+      </button>
+    </footer>
+  </main>
+
+  <!-- Custom Reset Confirmation Modal (replaces native confirm()) -->
+  <div
+    id="confirm-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+  >
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6">
+      <h2 id="modal-title" class="text-lg font-bold text-slate-900">
+        Reset all progress?
+      </h2>
+      <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+        This will clear all completed lecture checkboxes and supplementary tasks. This action cannot be undone.
+      </p>
+      <div class="flex items-center justify-end gap-3 mt-6">
+        <button
+          id="cancel-reset-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirm-reset-btn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 active:bg-red-800 transition-colors cursor-pointer"
+        >
+          Yes, reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // Storage key for localStorage persistence
+      const STORAGE_KEY = 'study_completion_tracker_v1';
+
+      // Exact source-of-truth curriculum data (66 lectures + 2 supplementary items)
+      const CURRICULUM = [
+        {
+          id: 'orthopedics',
+          title: '1. Orthopedics — 23 lectures',
+          subgroups: [
+            {
+              title: 'Introduction, fractures, tumors and infections',
+              items: [
+                { id: 'ortho-1', label: 'Principles of fractures', supplementary: false },
+                { id: 'ortho-2', label: 'Complications of fractures', supplementary: false },
+                { id: 'ortho-3', label: 'Bone tumors', supplementary: false },
+                { id: 'ortho-4', label: 'Joint infection', supplementary: false },
+                { id: 'ortho-5', label: 'Bone infection', supplementary: false },
+              ],
+            },
+            {
+              title: 'Upper limb',
+              items: [
+                { id: 'ortho-6', label: 'Upper-limb injuries — lecture 1', supplementary: false },
+                { id: 'ortho-7', label: 'Upper-limb injuries — lecture 2', supplementary: false },
+              ],
+            },
+            {
+              title: 'Lower limb',
+              items: [
+                { id: 'ortho-8', label: 'Hip injuries', supplementary: false },
+                { id: 'ortho-9', label: 'Knee and femur injuries', supplementary: false },
+                { id: 'ortho-10', label: 'Ankle injuries', supplementary: false },
+                { id: 'ortho-11', label: 'Leg injuries', supplementary: false },
+                { id: 'ortho-12', label: 'Foot injuries', supplementary: false },
+                { id: 'ortho-13', label: 'Developmental dysplasia of the hip (DDH)', supplementary: false },
+                { id: 'ortho-14', label: 'Pediatric orthopedics', supplementary: false },
+                { id: 'ortho-15', label: 'Regional knee lecture', supplementary: false },
+                { id: 'ortho-16', label: 'Regional foot lecture', supplementary: false },
+              ],
+            },
+            {
+              title: 'Pelvis',
+              items: [
+                { id: 'ortho-17', label: 'Pelvic injuries', supplementary: false },
+                { id: 'ortho-18', label: 'Pelvic and acetabular fractures', supplementary: false },
+              ],
+            },
+            {
+              title: 'Spine',
+              items: [
+                { id: 'ortho-19', label: 'Spine lecture 1', supplementary: false },
+                { id: 'ortho-20', label: 'Spine lecture 2', supplementary: false },
+                { id: 'ortho-21', label: 'Spine lecture 3', supplementary: false },
+                { id: 'ortho-22', label: 'Spine lecture 4', supplementary: false },
+                { id: 'ortho-23', label: 'Cervical, thoracic and lumbar spine injuries', supplementary: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'radiology',
+          title: '2. Radiology — 15 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'rad-1', label: 'Radiology lecture 1', supplementary: false },
+                { id: 'rad-2', label: 'Radiology lecture 2', supplementary: false },
+                { id: 'rad-3', label: 'Radiology lecture 3', supplementary: false },
+                { id: 'rad-4', label: 'Radiology lecture 4', supplementary: false },
+                { id: 'rad-5', label: 'Radiology lecture 5', supplementary: false },
+                { id: 'rad-6', label: 'Radiology lecture 6', supplementary: false },
+                { id: 'rad-7', label: 'Radiology lecture 7', supplementary: false },
+                { id: 'rad-8', label: 'Radiology lecture 8', supplementary: false },
+                { id: 'rad-9', label: 'Radiology lecture 9', supplementary: false },
+                { id: 'rad-10', label: 'Radiology lecture 10', supplementary: false },
+                { id: 'rad-11', label: 'Radiology lecture 11', supplementary: false },
+                { id: 'rad-12', label: 'Radiology lecture 12', supplementary: false },
+                { id: 'rad-13', label: 'Radiology lecture 13', supplementary: false },
+                { id: 'rad-14', label: 'Radiology lecture 14', supplementary: false },
+                { id: 'rad-15', label: 'Radiology lecture 15', supplementary: false },
+              ],
+            },
+            {
+              title: 'Additional practice',
+              items: [
+                { id: 'rad-supp-1', label: 'Chest X-ray video review', supplementary: true },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'neurosurgery',
+          title: '3. Neurosurgery — 5 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'neuro-1', label: 'ATLS and head trauma', supplementary: false },
+                { id: 'neuro-2', label: 'Brain tumors', supplementary: false },
+                { id: 'neuro-3', label: 'Congenital diseases', supplementary: false },
+                { id: 'neuro-4', label: 'Spinal cord injury', supplementary: false },
+                { id: 'neuro-5', label: 'Headache', supplementary: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'thoracic-surgery',
+          title: '4. Thoracic surgery — 4 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'thoracic-1', label: 'Bronchogenic carcinoma', supplementary: false },
+                { id: 'thoracic-2', label: 'Pleural diseases', supplementary: false },
+                { id: 'thoracic-3', label: 'Peripheral vascular diseases', supplementary: false },
+                { id: 'thoracic-4', label: 'Surgical management of medical diseases', supplementary: false },
+              ],
+            },
+            {
+              title: 'Additional resource',
+              items: [
+                { id: 'thoracic-supp-1', label: 'Targeted recording review', supplementary: true },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'plastic-surgery',
+          title: '5. Plastic surgery — 6 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'plastic-1', label: 'Basic principles of plastic surgery', supplementary: false },
+                { id: 'plastic-2', label: 'Burns', supplementary: false },
+                { id: 'plastic-3', label: 'Congenital malformations', supplementary: false },
+                { id: 'plastic-4', label: 'Flaps', supplementary: false },
+                { id: 'plastic-5', label: 'Graft and flap pictures', supplementary: false },
+                { id: 'plastic-6', label: 'Skin graft', supplementary: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'pediatric-surgery',
+          title: '6. Pediatric surgery — 8 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'ped-1', label: 'Pediatric surgery lecture 1', supplementary: false },
+                { id: 'ped-2', label: 'Pediatric surgery lecture 2', supplementary: false },
+                { id: 'ped-3', label: 'Pediatric surgery lecture 3', supplementary: false },
+                { id: 'ped-4', label: 'Pediatric surgery lecture 4', supplementary: false },
+                { id: 'ped-5', label: 'Pediatric surgery lecture 5', supplementary: false },
+                { id: 'ped-6', label: 'Pediatric surgery lecture 6', supplementary: false },
+                { id: 'ped-7', label: 'Pediatric surgery lecture 7', supplementary: false },
+                { id: 'ped-8', label: 'Pediatric surgery lecture 8', supplementary: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'anesthesia',
+          title: '7. Anesthesia — 4 lectures',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'anes-1', label: 'General anesthesia', supplementary: false },
+                { id: 'anes-2', label: 'Pain anatomy and pathophysiology', supplementary: false },
+                { id: 'anes-3', label: 'Anesthesia complications', supplementary: false },
+                { id: 'anes-4', label: 'ICU basics and critical care', supplementary: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'emergency',
+          title: '8. Emergency — 1 lecture',
+          subgroups: [
+            {
+              title: 'Lecture checklist',
+              items: [
+                { id: 'em-1', label: 'Trauma and ABCD', supplementary: false },
+              ],
+            },
+          ],
+        },
+      ];
+
+      // Strictly collect the IDs of all 66 counted lectures
+      const COUNTED_LECTURE_IDS = new Set();
+      CURRICULUM.forEach((specialty) => {
+        specialty.subgroups.forEach((subgroup) => {
+          subgroup.items.forEach((item) => {
+            if (!item.supplementary) {
+              COUNTED_LECTURE_IDS.add(item.id);
+            }
+          });
+        });
+      });
+      const TOTAL_LECTURES = COUNTED_LECTURE_IDS.size; // Strictly 66
+
+      // In-memory state of completed item IDs (both lectures & supplementary)
+      let completedMap = loadProgress();
+
+      // Safe localStorage loader
+      function loadProgress() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return {};
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (err) {
+          return {};
+        }
+      }
+
+      // Safe localStorage saver
+      function saveProgress() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(completedMap));
+        } catch (err) {
+          // Ignore storage quota or private-mode errors gracefully
+        }
+      }
+
+      // DOM References
+      const specialtiesContainer = document.getElementById('specialties-container');
+      const progressCounter = document.getElementById('progress-counter');
+      const progressPercentage = document.getElementById('progress-percentage');
+      const progressBarContainer = document.getElementById('progress-bar-container');
+      const progressBarFill = document.getElementById('progress-bar-fill');
+      const resetBtn = document.getElementById('reset-btn');
+      const confirmModal = document.getElementById('confirm-modal');
+      const cancelResetBtn = document.getElementById('cancel-reset-btn');
+      const confirmResetBtn = document.getElementById('confirm-reset-btn');
+
+      // Update the Overall Progress header (strictly excludes supplementary items)
+      function updateOverallProgress() {
+        let completedCount = 0;
+        COUNTED_LECTURE_IDS.forEach((id) => {
+          if (completedMap[id]) {
+            completedCount += 1;
+          }
+        });
+
+        const pct = TOTAL_LECTURES > 0 ? Math.round((completedCount / TOTAL_LECTURES) * 100) : 0;
+
+        progressCounter.textContent = `${completedCount} / ${TOTAL_LECTURES} lectures completed`;
+        progressPercentage.textContent = `${pct}%`;
+        progressBarFill.style.width = `${pct}%`;
+        progressBarContainer.setAttribute('aria-valuenow', String(pct));
+      }
+
+      // Render all specialties, subgroups, and checkboxes
+      function renderCurriculum() {
+        specialtiesContainer.innerHTML = '';
+
+        CURRICULUM.forEach((specialty) => {
+          const section = document.createElement('section');
+          section.className = 'py-6';
+
+          const heading = document.createElement('h2');
+          heading.className = 'text-lg sm:text-xl font-bold text-slate-900 mb-3';
+          heading.textContent = specialty.title;
+          section.appendChild(heading);
+
+          specialty.subgroups.forEach((subgroup) => {
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'mt-4 first:mt-0';
+
+            const subHeading = document.createElement('h3');
+            subHeading.className = 'text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2';
+            subHeading.textContent = subgroup.title;
+            groupDiv.appendChild(subHeading);
+
+            const list = document.createElement('ul');
+            list.className = 'space-y-1.5';
+
+            subgroup.items.forEach((item) => {
+              const li = document.createElement('li');
+              const isChecked = Boolean(completedMap[item.id]);
+
+              const label = document.createElement('label');
+              label.htmlFor = item.id;
+              label.className =
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors cursor-pointer select-none ' +
+                (item.supplementary
+                  ? 'border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100'
+                  : 'border-transparent hover:bg-slate-50');
+
+              const checkbox = document.createElement('input');
+              checkbox.type = 'checkbox';
+              checkbox.id = item.id;
+              checkbox.checked = isChecked;
+              checkbox.className =
+                'h-5 w-5 rounded border-slate-300 accent-green-600 cursor-pointer shrink-0';
+
+              const textSpan = document.createElement('span');
+              textSpan.textContent = item.label;
+              textSpan.className =
+                'text-sm sm:text-base flex-1 leading-snug transition-colors ' +
+                (isChecked ? 'line-through text-slate-400' : 'text-slate-800');
+
+              label.appendChild(checkbox);
+              label.appendChild(textSpan);
+
+              if (item.supplementary) {
+                const badge = document.createElement('span');
+                badge.textContent = 'Supplementary';
+                badge.className =
+                  'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 shrink-0';
+                label.appendChild(badge);
+              }
+
+              checkbox.addEventListener('change', () => {
+                if (checkbox.checked) {
+                  completedMap[item.id] = true;
+                  textSpan.classList.add('line-through', 'text-slate-400');
+                  textSpan.classList.remove('text-slate-800');
+                } else {
+                  delete completedMap[item.id];
+                  textSpan.classList.remove('line-through', 'text-slate-400');
+                  textSpan.classList.add('text-slate-800');
+                }
+                saveProgress();
+                updateOverallProgress();
+              });
+
+              li.appendChild(label);
+              list.appendChild(li);
+            });
+
+            groupDiv.appendChild(list);
+            section.appendChild(groupDiv);
+          });
+
+          specialtiesContainer.appendChild(section);
+        });
+      }
+
+      // Modal helpers
+      function openResetModal() {
+        confirmModal.classList.remove('hidden');
+        confirmModal.classList.add('flex');
+      }
+
+      function closeResetModal() {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+      }
+
+      // Event listeners for Reset flow
+      resetBtn.addEventListener('click', openResetModal);
+      cancelResetBtn.addEventListener('click', closeResetModal);
+      confirmModal.addEventListener('click', (e) => {
+        if (e.target === confirmModal) {
+          closeResetModal();
+        }
+      });
+
+      confirmResetBtn.addEventListener('click', () => {
+        completedMap = {};
+        saveProgress();
+        renderCurriculum();
+        updateOverallProgress();
+        closeResetModal();
+      });
+
+      // Initialize app
+      renderCurriculum();
+      updateOverallProgress();
+    })();
+  </script>
+</body>
+</html>
